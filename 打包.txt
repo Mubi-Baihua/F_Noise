@@ -1,0 +1,1 @@
+pyinstaller main.py -n=f_noise --icon=f_noise.ico -F

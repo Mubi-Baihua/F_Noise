@@ -29,6 +29,7 @@ def calculate_noise_ratio(audio_segment, threshold=0.01):
     
     # 使用低通滤波器估算噪声水平
     b, a = signal.butter(3, 0.1, btype='low')
+
     filtered_signal = signal.filtfilt(b, a, audio_segment)
     noise_estimate = audio_segment - filtered_signal
     
@@ -61,7 +62,7 @@ def adjust_volume_based_on_snr(audio_segment, snr, snr_threshold, low_volume_gai
 
 
 def process_audio_segments(input_file, segment_duration, snr_threshold, low_volume_gain, 
-                          high_snr_trigger, next_segment_threshold,max_low_next, output_file):
+                          next_segment_threshold,max_low_next, output_file,debug):
     """
     处理音频文件的主要函数
     将音频按固定时间分割，计算每段的信噪比，并根据信噪比调整音量
@@ -85,20 +86,29 @@ def process_audio_segments(input_file, segment_duration, snr_threshold, low_volu
     for i in tqdm.tqdm(range(0, len(y), samples_per_segment)):
         # 获取当前段
         segment = y[i:i + samples_per_segment]
+
         
         # 计算该段的信噪比
         snr = calculate_noise_ratio(segment, threshold=0.01)
         
         # 确定当前段使用的阈值
         current_threshold = 0.0
-        if low_next<= max_low_next and use_adjusted_threshold:
+        if low_next < max_low_next and use_adjusted_threshold:
             current_threshold = next_segment_threshold
             low_next += 1
         else:
             current_threshold = snr_threshold
             low_next = 0
+            
+        if snr > snr_threshold:
+            use_adjusted_threshold = True
+            low_next = 0
         
-        #print(f"Segment {i // samples_per_segment + 1}: SNR = {snr:.2f}, Threshold = {current_threshold}")
+        if snr < next_segment_threshold:
+            use_adjusted_threshold = False
+            low_next = 0
+        if debug:
+            print(f"Segment {i // samples_per_segment + 1}: SNR = {snr:.2f}, Threshold = {current_threshold} low_next = {low_next}")
         
         # 根据信噪比调整音量
         adjusted_segment = adjust_volume_based_on_snr(
@@ -109,9 +119,7 @@ def process_audio_segments(input_file, segment_duration, snr_threshold, low_volu
         )
         
         processed_segments.append(adjusted_segment)
-        
-        # 检查当前段的信噪比是否超过高信噪比触发值
-        use_adjusted_threshold = snr > high_snr_trigger
+
         
     # 合并所有处理过的段
     processed_audio = np.concatenate(processed_segments)
@@ -131,27 +139,27 @@ def process_audio_segments(input_file, segment_duration, snr_threshold, low_volu
 def main():
     parser = argparse.ArgumentParser(description="音频分段处理工具：按信噪比调整音量")
     parser.add_argument("input_file", help="输入音频文件路径")
-    parser.add_argument("-s", "--segment-duration", type=float, default=0.25, 
-                        help="每段音频的持续时间（秒），默认为0.25")
+    parser.add_argument("-s", "--segment-duration", type=float, default=0.5, 
+                        help="每段音频的持续时间（秒），默认为0.5")
     parser.add_argument("--snr-threshold", type=float, default=1.8, 
                         help="信噪比阈值，默认为1.8")
     parser.add_argument("--low-volume-gain", type=float, default=0.1, 
                         help="低信噪比时的音量增益，默认为0.1")
-    parser.add_argument("--high-snr-trigger", type=float, default=1.8, 
-                        help="高信噪比触发值，默认为1.8")
-    parser.add_argument("--next-segment-threshold", type=float, default=1.4, 
-                        help="触发后下一段使用的阈值，默认为1.4")
-    parser.add_argument("--max-low-next", type=int, default=5, 
-                        help="触发后下段使用低阈值的最大次数，默认为5")
+    parser.add_argument("--next-segment-threshold", type=float, default=1.5, 
+                        help="触发后下一段使用的阈值，默认为1.5")
+    parser.add_argument("--max-low-next", type=int, default=2, 
+                        help="触发后下段使用低阈值的最大次数，默认为2")
     parser.add_argument("-o", "--output", help="输出音频文件路径")
+    parser.add_argument("--debug", type=bool, default=False, help="调试模式，输出每段的详细信息,默认为False")
     
     args = parser.parse_args()
     
     if not os.path.exists(args.input_file):
         print(f"错误：找不到输入文件 {args.input_file}")
         return
+    print('F Noise版本:0.1.0')
     print('Code by BI8SQL')
-    print('Github:')
+    print('Github: https://github.com/Mubi-Baihua/F_Noise')
     # 检查是否安装了必要的库
     try:
         import librosa
@@ -169,10 +177,10 @@ def main():
         segment_duration=args.segment_duration,
         snr_threshold=args.snr_threshold,
         low_volume_gain=args.low_volume_gain,
-        high_snr_trigger=args.high_snr_trigger,
         next_segment_threshold=args.next_segment_threshold,
         max_low_next=args.max_low_next,
-        output_file=args.output
+        output_file=args.output,
+        debug=args.debug
     )
 
 
